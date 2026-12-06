@@ -23,16 +23,22 @@ jobs:
         with:
           python-version: "3.12"
 
-      - name: Find today's app idea
-        # Stdlib only, no keys, no login. If TikTok blocks the run it
-        # logs the manual step and still exits 0 — it never fails the
-        # workflow and never invents an idea.
-        run: python3 idea_finder.py
+      - name: Generate today's app idea (Google AI Studio, free tier)
+        # idea_generator.py calls the Gemini API with the repo secret
+        # GEMINI_API_KEY (free key from https://aistudio.google.com,
+        # no card). It generates one idea AND its MVP spec, appends
+        # the idea to ideas.csv, and saves mvp-YYYY-MM-DD.md.
+        # No key, rate limit, or API error ever fails the run and
+        # nothing is ever invented — it logs clearly and exits 0.
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+        run: python3 idea_generator.py
 
-      - name: Commit ideas.csv if it changed
+      - name: Commit ideas.csv, seen.json, and today's spec if changed
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
           git add ideas.csv seen.json
+          git add mvp-*.md 2>/dev/null || true
           git diff --cached --quiet || git commit -m "Daily app idea $(date +%F)"
           git push
