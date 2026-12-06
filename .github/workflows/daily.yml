@@ -1,0 +1,38 @@
+name: Daily app idea
+
+# Runs Sunday–Friday only. Saturday is skipped — that is Jessica's
+# Sabbath rest day, no work. (Cron day-of-week: 0=Sunday … 5=Friday.)
+# Runs at 14:00 UTC, which is 6:00 AM PT (7:00 AM PDT in summer).
+on:
+  schedule:
+    - cron: "0 14 * * 0-5"
+  workflow_dispatch: {} # allow a manual run from the Actions tab
+
+permissions:
+  contents: write
+
+jobs:
+  find-idea:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out the repo
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Find today's app idea
+        # Stdlib only, no keys, no login. If TikTok blocks the run it
+        # logs the manual step and still exits 0 — it never fails the
+        # workflow and never invents an idea.
+        run: python3 idea_finder.py
+
+      - name: Commit ideas.csv if it changed
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add ideas.csv seen.json
+          git diff --cached --quiet || git commit -m "Daily app idea $(date +%F)"
+          git push
