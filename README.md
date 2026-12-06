@@ -11,40 +11,47 @@ This is Jessica's version, with every paid piece swapped for a free one:
 
 | Reel's version | This version (free) |
 |---|---|
-| Claude AI (paid) | Ollama llama3.1, local on her laptop (free) |
+| Claude AI (paid) | Google AI Studio — Gemini API, free tier, no card |
 | Newly.app (paid) | Dyad, free local AI app builder |
 | RevenueCat paywalls (paid) | Native StoreKit via expo-iap / react-native-iap (free) |
-| TikTok trends | Same — TikTok search for "steal my app idea" |
+| TikTok trends | Gemini generates the idea (from what it knows — see the trade-off below) |
 
 ## The daily loop
 
-1. **Find the idea** — GitHub Actions runs `idea_finder.py` every morning
-   (6:00 AM PT, Sun–Fri). It searches TikTok's public pages for
-   "steal my app idea" and related terms and records the most viral idea in
-   `ideas.csv`. TikTok blocks bots, so many days it finds nothing — that is
-   normal, the run still passes, and nothing is ever invented. On those days
-   the manual step is: open TikTok on her phone, search the phrase, pick the
-   most viral video, add it with
-   `python3 idea_finder.py --manual --idea "..." --url "..." --signals "..."`.
-2. **Make the MVP spec** — on her laptop, `mvp_spec.py --idea "..."` sends
-   the idea to local Ollama (llama3.1) and writes a structured spec
-   (`mvp-YYYY-MM-DD.md`): problem, users, max 5 core features, screens,
-   data model, out of scope. If Ollama is not running, it prints the prompt
-   instead (same prompt is in `mvp_prompt.md` to paste into any local chat).
-3. **Build it** — paste the spec into Dyad (see `dyad_pack.md`) and build.
-4. **Add the paywall** — follow `paywall_guide.md` with the snippets in
+1. **Generate the idea + the MVP spec** — GitHub Actions runs
+   `idea_generator.py` every morning (6:00 AM PT, Sun–Fri). It calls the
+   Gemini API (Google AI Studio, free tier) twice: once to invent one
+   simple, buildable app idea for today, once to turn it into a structured
+   spec (`mvp-YYYY-MM-DD.md`): problem, users, max 5 core features,
+   screens, data model, out of scope. The idea is recorded in `ideas.csv`
+   and deduped in `seen.json`. No key, rate limit, or API error ever fails
+   the run, and nothing is ever invented when the API cannot answer.
+2. **Build it** — paste the spec into Dyad (see `dyad_pack.md`) and build.
+3. **Add the paywall** — follow `paywall_guide.md` with the snippets in
    `paywall_snippets/` (monthly + yearly subscription, restore purchases).
 
-Steps 2–4 run on her laptop because Ollama and Dyad are local — they cannot
-run in GitHub Actions. See `daily-loop.md` for the full what-runs-where.
+Steps 2–3 run on her laptop because Dyad is local — it cannot run in
+GitHub Actions. The idea and the spec now run in the cloud, so no laptop
+is needed for those. See `daily-loop.md` for the full what-runs-where.
+
+**Trade-off, stated plainly:** Gemini invents the idea from what it
+knows — it cannot see today's live TikTok trends the way the old scraper
+tried to. What you gain is reliability: an idea and a spec every single
+day, with no laptop needed. The old TikTok path still exists
+(`idea_finder.py --manual`) if you ever want a real viral idea from
+TikTok instead.
 
 ## Files
 
-- `idea_finder.py` — finds the daily idea (Python stdlib only, no keys).
+- `idea_generator.py` — generates the daily idea + MVP spec via Google AI
+  Studio (Gemini API, free tier). Needs the `GEMINI_API_KEY` secret.
+  Python stdlib only, no installs.
 - `ideas.csv` — one row per idea: date, idea, source_url, virality_signals, status.
-- `seen.json` — dedupe list for the finder.
+- `seen.json` — dedupe list for the generator.
 - `.github/workflows/daily.yml` — the daily GitHub Action (cloud part only).
-- `mvp_spec.py` — turns the idea into an MVP spec via local Ollama.
+- `idea_finder.py` — the old TikTok finder, now the manual path only:
+  `python3 idea_finder.py --manual --idea "..." --url "..." --signals "..."`.
+- `mvp_spec.py` — the same spec prompt, for local Ollama (fallback only).
 - `mvp_prompt.md` — the same prompt, copy-paste, for any local chat.
 - `dyad_pack.md` — copy-paste Dyad prompt template + build steps.
 - `paywall_guide.md` — subscription paywall without RevenueCat.
@@ -54,9 +61,12 @@ run in GitHub Actions. See `daily-loop.md` for the full what-runs-where.
 
 ## What you need first (her steps, not automated)
 
-- **Ollama on her laptop** (free): install Ollama, then run `ollama serve`
-  and `ollama pull llama3.1`. Until then, `mvp_spec.py` prints the prompt
-  and she pastes it into a local chat instead.
+- **A free Google AI Studio API key** (about a minute, no card): go to
+  https://aistudio.google.com, sign in with Google, open "Get API key",
+  click "Create API key", copy it. Then in the GitHub repo add it as a
+  secret named `GEMINI_API_KEY` (Settings > Secrets and variables >
+  Actions > New repository secret). Until the secret exists, the daily
+  run logs the setup step and does nothing — it never invents an idea.
 - **Dyad on her laptop** (free): install from dyad.sh. Note: Dyad's
   built-in templates are web apps (React/Vite, Next.js) — it does not ship
   an Expo/React Native template. The prompt asks for Expo anyway, and the
@@ -89,16 +99,27 @@ run in GitHub Actions. See `daily-loop.md` for the full what-runs-where.
 
 ## Tested
 
+- `idea_generator.py` (Dec 6, 2026): with no `GEMINI_API_KEY` it exits 0
+  and prints the setup step, nothing invented; `parse_idea` extracts
+  IDEA/WHY/CHARGE lines; model fallback list tries
+  gemini-3.6-flash → gemini-3.5-flash-lite → gemini-3.8-flash on 404.
+  Live API call not tested here (no key on this machine) — the first
+  real run is the next daily run after the secret is added. (Note:
+  Gemini 2.5 Flash free access ended Dec 1, 2026 — it is deliberately
+  NOT in the fallback list.)
 - `idea_finder.py`: plain run exits 0 with the TikTok block logged and
   nothing invented; `--manual` adds an idea; a second identical add is
-  correctly deduped. (Verified Dec 5, 2026.)
+  correctly deduped. (Verified Dec 5, 2026.) Now the manual path only.
 - `mvp_spec.py`: with Ollama unavailable it exits 0, prints the prompt,
   and writes the prompt file; happy path verified against a fake local
   Ollama server (request used model llama3.1, spec file written with all
   six sections); the prompt in `mvp_prompt.md` is character-for-character
-  the prompt the script sends. (Verified Dec 5, 2026.)
+  the prompt the script sends. (Verified Dec 5, 2026.) Now a local
+  fallback only — the daily run uses Gemini instead.
 - Paywall snippets: both `.ts`/`.tsx` files parse cleanly with esbuild.
   (Verified Dec 5, 2026.)
 - `daily.yml`: valid YAML, cron `0 14 * * 0-5` (6:00 AM PT, Sun–Fri).
+  Now calls `idea_generator.py` with `GEMINI_API_KEY` from secrets and
+  commits `ideas.csv`, `seen.json`, and `mvp-*.md`.
 - Real Ollama happy path on her laptop is untested (no Ollama on the build
   machine) — the fallback covers her until Ollama is installed.

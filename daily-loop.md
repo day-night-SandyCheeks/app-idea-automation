@@ -13,23 +13,41 @@ Sunday through Friday (`cron: "0 14 * * 0-5"` in `daily.yml`).
 
 | Step | Where | How |
 |---|---|---|
-| (a) Find the idea | GitHub Actions (cloud, automatic) | `idea_finder.py` runs once a day, Sun–Fri. It searches TikTok's public pages for "steal my app idea" and related terms, and commits any new idea to `ideas.csv`. |
-| (b) Turn the idea into an MVP spec | Her laptop | `mvp_spec.py` turns the idea into a build spec using local Ollama — or the printed prompt pasted into any local chat. |
+| (a) Generate the idea | GitHub Actions (cloud, automatic) | `idea_generator.py` calls the Gemini API (Google AI Studio, free tier) once a day, Sun–Fri, and records the idea in `ideas.csv`. |
+| (b) Turn the idea into an MVP spec | GitHub Actions (cloud, automatic) | Same run, second Gemini call. Writes `mvp-YYYY-MM-DD.md` and commits it. |
 | (c) Build the app | Her laptop | Paste the spec into Dyad and build. |
 | (d) Add the paywall | Her laptop | Add the paywall to the built app (see `paywall_snippets/` in this folder). |
 
-## Why steps (b)–(d) are on her laptop
+## Why steps (c)–(d) are on her laptop
 
-Ollama runs locally on her own computer — it cannot run inside
-GitHub Actions, and Dyad is a laptop app too. So the cloud part
-(step a) is automatic, and the build part (steps b–d) happens on
-her laptop when she is ready. That split is by design, not a gap.
+Dyad is a laptop app — it cannot run inside GitHub Actions. So the
+cloud part (steps a–b) is automatic, and the build part (steps c–d)
+happens on her laptop when she is ready. That split is by design, not
+a gap. The idea and the spec no longer need her laptop at all.
 
-## When TikTok blocks the finder (this will happen often)
+## Setup: the free API key (one time)
 
-TikTok blocks bots, so many days the automatic search will find
-nothing. That is normal and the run still passes — the script never
-invents an idea. The manual step is:
+1. Go to https://aistudio.google.com and sign in with Google.
+2. Open "Get API key" and click "Create API key". Copy it.
+   No credit card, no billing setup.
+3. In the GitHub repo, add it as a secret named `GEMINI_API_KEY`
+   (Settings > Secrets and variables > Actions > New repository secret).
+
+Until the secret exists, the daily run logs the setup step and does
+nothing — it never invents an idea.
+
+## If the API cannot answer (rate limit, retired model, outage)
+
+The run still passes. The script logs clearly and exits 0, and
+nothing is invented. Model names change fast (Gemini 2.5 Flash free
+access ended Dec 1, 2026), so the script tries a short fallback list
+in order and uses the first model that answers.
+
+## The old TikTok path (manual only now)
+
+The TikTok scraper (`idea_finder.py`) is blocked by TikTok, so it is
+no longer the daily path — but the manual step still works if you
+ever want a real viral idea from TikTok instead of a Gemini one:
 
 1. Open TikTok on her phone.
 2. Search for "steal my app idea".
@@ -45,15 +63,18 @@ invents an idea. The manual step is:
 
 ## Files
 
-- `idea_finder.py` — the finder (Python stdlib only, no keys, no login).
+- `idea_generator.py` — the daily idea + spec generator (Google AI Studio).
 - `ideas.csv` — one row per idea: `date, idea, source_url, virality_signals, status`.
 - `seen.json` — the dedupe list (idea text already recorded).
 - `.github/workflows/daily.yml` — the daily GitHub Action (cloud part only).
-- `mvp_spec.py` — step (b), built by another worker.
+- `idea_finder.py` — the old TikTok finder, manual path only now.
+- `mvp_spec.py` — same spec prompt, local Ollama fallback.
 - `paywall_snippets/` — step (d), built by another worker.
 
 ## Honest note
 
-Nothing here promises money. A viral TikTok idea is only a starting
-point — whether an app built from it earns anything depends on the
-build, the paywall, and whether people actually want it.
+Nothing here promises money. An app idea is only a starting point —
+whether an app built from it earns anything depends on the build, the
+paywall, and whether people actually want it. And Gemini's ideas come
+from what it knows, not from live TikTok trends — that is the trade
+for having an idea every day.
